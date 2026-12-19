@@ -1,0 +1,23 @@
+# Local dependencies and generated test artifacts
+/vendor/
+/.phpunit.cache/
+/coverage/
+
+# Local secrets and configuration overrides
+.env
+.env.*
+!.env.example
+**/*.local.php
+**/*-local.php
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# IDE settings and caches
+.vscode/
+.idea/

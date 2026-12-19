@@ -1,0 +1,71 @@
+@startuml
+autonumber
+skinparam responseMessageBelowArrow true
+
+title Sequence Diagram — UC-01: Submit Maintenance Ticket
+
+actor "Student / Requester" as Student
+participant "ticketsView.js\n(Frontend View)" as View
+participant "apiClient.js\n(HTTP Client)" as ApiClient
+participant "tickets.php\n(API Endpoint)" as Endpoint
+participant "Ticket\n(Domain Class)" as TicketModel
+database "MySQL\n(lab_equipment_management)" as DB
+
+Student -> View : Enter device, requester, description,\noptional technician & device status flag
+View -> View : Validate required form fields\n(device_id, student_id, issue_description)
+
+alt [Client validation fails]
+    View --> Student : Show inline validation error
+else [Client validation succeeds]
+    View -> ApiClient : tickets.create(payload)
+    ApiClient -> Endpoint : POST ../backend/api/tickets.php (JSON)
+    Endpoint -> Endpoint : Response::readJsonBody()\ngetDatabaseConnection() -> Database::connect()
+    Endpoint -> TicketModel : createFromPayload(body)
+
+    TicketModel -> TicketModel : Sanitize & validate IDs + issue_description\n(1..10000 chars)
+
+    alt [Invalid payload syntax / missing required fields]
+        TicketModel --> Endpoint : throw InvalidArgumentException
+        Endpoint --> ApiClient : HTTP 422 { success: false, message }
+        ApiClient --> View : throw Error(message)
+        View --> Student : Display error message in modal
+    else [Payload passes initial validation]
+        TicketModel -> DB : beginTransaction()
+        TicketModel -> DB : SELECT id FROM users\nWHERE id = :student_id AND is_active = 1
+        DB --> TicketModel : user row or empty
+
+        TicketModel -> DB : SELECT id, status FROM devices\nWHERE id = :device_id AND deleted_at IS NULL\nAND status <> 'retired'
+        DB --> TicketModel : device row or empty
+
+        opt [assigned_technician_id is provided]
+            TicketModel -> DB : SELECT id FROM users\nWHERE id = :tech_id AND is_active = 1\nAND role IN ('technician', 'admin')
+            DB --> TicketModel : technician row or empty
+        end
+
+        alt [Valid active requester, eligible device, & valid technician]
+            TicketModel -> DB : INSERT INTO tickets\n(student_id, device_id, assigned_technician_id,\nissue_description, status='Pending')
+            DB --> TicketModel : lastInsertId (ticketId)
+
+            opt [set_device_status in ('maintenance', 'out_of_service')]
+                TicketModel -> DB : UPDATE devices SET status = :status\nWHERE id = :device_id AND deleted_at IS NULL
+                DB --> TicketModel : updated
+            end
+
+            TicketModel -> DB : commit()
+            TicketModel -> DB : findById(ticketId)\n(JOIN users & devices)
+            DB --> TicketModel : created ticket record
+            TicketModel --> Endpoint : ticket array
+            Endpoint --> ApiClient : HTTP 201 { success: true, data: ticket }
+            ApiClient --> View : normalized ticket
+            View --> Student : Close modal, refresh list & show success toast
+        else [Inactive user / deleted or retired device / invalid technician / DB error]
+            TicketModel -> DB : rollBack()
+            TicketModel --> Endpoint : throw InvalidArgumentException / Throwable
+            Endpoint --> ApiClient : HTTP 422 or 500 { success: false, message }
+            ApiClient --> View : throw Error(message)
+            View --> Student : Display error message in modal
+        end
+    end
+end
+
+@enduml

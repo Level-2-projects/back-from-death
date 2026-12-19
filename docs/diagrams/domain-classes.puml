@@ -1,0 +1,207 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+title Lab Equipment & Maintenance Management System — Domain Class Diagram
+
+enum UserRole {
+    student
+    technician
+    admin
+}
+
+enum DeviceStatus {
+    available
+    maintenance
+    out_of_service
+    retired
+}
+
+enum TicketStatus {
+    Pending
+    In Progress
+    Resolved
+    Closed
+}
+
+abstract class User {
+    +id: BigInt
+    +fullName: String
+    +email: String
+    -passwordHash: String
+    +role: UserRole
+    +isActive: Boolean
+    +createdAt: Timestamp
+    +updatedAt: Timestamp
+    --
+    +verifyPassword(plainPassword: String): Boolean
+    +isEligibleRequester(): Boolean
+}
+
+class Student {
+    +submitTicket(device: Device, issueDescription: String): MaintenanceTicket
+    +viewDevices(): List<Device>
+}
+
+class Technician {
+    +viewAssignedTickets(): List<MaintenanceTicket>
+    +updateTicketStatus(ticket: MaintenanceTicket, status: TicketStatus): Boolean
+}
+
+class Administrator {
+    +createUser(data: Map): User
+    +updateUser(user: User, data: Map): User
+    +deactivateOrDeleteUser(user: User): Boolean
+    +manageDevice(data: Map): Device
+    +assignTechnician(ticket: MaintenanceTicket, technician: Technician): MaintenanceTicket
+    +closeTicket(ticket: MaintenanceTicket): Boolean
+}
+
+class Device {
+    +id: BigInt
+    +assetTag: String
+    +name: String
+    +category: String
+    +location: String
+    +manufacturer: String [0..1]
+    +model: String [0..1]
+    +serialNumber: String [0..1]
+    +status: DeviceStatus
+    +deletedAt: Timestamp [0..1]
+    +createdAt: Timestamp
+    +updatedAt: Timestamp
+    --
+    +isActive(): Boolean
+    +isEligibleForTicket(): Boolean
+    +updateStatus(status: DeviceStatus): void
+    +softDelete(): void
+}
+
+class DeviceCategory {
+    +name: String
+    --
+    +listActiveDevices(): List<Device>
+}
+
+class MaintenanceTicket {
+    +id: BigInt
+    +studentId: BigInt
+    +deviceId: BigInt
+    +assignedTechnicianId: BigInt [0..1]
+    +issueDescription: Text
+    +status: TicketStatus
+    +createdAt: Timestamp
+    +updatedAt: Timestamp
+    +resolvedAt: Timestamp [0..1]
+    --
+    +assignTechnician(technician: User): void
+    +updateStatus(status: TicketStatus, markDeviceAvailable: Boolean): void
+    +isOpen(): Boolean
+}
+
+class Ticket <<PDO data mapper>> {
+    -pdo: PDO
+    -events: TicketEventDispatcher
+    -transitionStrategies: TicketTransitionStrategyFactory
+    --
+    +createFromPayload(input: Map): Map
+    +updateFromPayload(id: BigInt, input: Map): Map
+    +updateStatus(id: BigInt, status: String, actorId: BigInt, actorRole: String): Boolean
+}
+
+interface TicketTransitionStrategy {
+    +assertCanTransition(currentStatus: String, nextStatus: String): void
+}
+
+abstract class AbstractTicketTransitionStrategy {
+    +assertCanTransition(currentStatus: String, nextStatus: String): void
+}
+
+class AdminTicketTransitionStrategy
+class TechnicianTicketTransitionStrategy
+
+class TicketTransitionStrategyFactory {
+    +forRole(actorRole: String): TicketTransitionStrategy
+}
+
+class TicketStatusPolicy <<compatibility facade>> {
+    +assertCanTransition(currentStatus: String, nextStatus: String, actorRole: String): void
+}
+
+interface TicketEventObserver {
+    +handle(eventName: String, ticket: Map): void
+}
+
+class TicketEventDispatcher {
+    +dispatch(eventName: String, ticket: Map): void
+}
+
+class TicketAuditLogObserver {
+    +handle(eventName: String, ticket: Map): void
+}
+
+class AuthSession {
+    +sessionId: String
+    +userId: BigInt
+    +authenticatedRole: UserRole
+    +isAuthenticated: Boolean
+    --
+    +login(email: String, password: String): Boolean
+    +logout(): void
+    +getCurrentUser(): User
+}
+
+class DashboardMetrics {
+    +totalDevices: Int
+    +availableDevices: Int
+    +maintenanceDevices: Int
+    +outOfServiceDevices: Int
+    +retiredDevices: Int
+    +totalTickets: Int
+    +activeTickets: Int
+    +pendingTickets: Int
+    +totalUsers: Int
+    +activeUsers: Int
+    +activeTechnicians: Int
+    --
+    +computeAvailabilityRate(): Float
+}
+
+' Inheritance
+User <|-- Student
+User <|-- Technician
+User <|-- Administrator
+
+' Enum usages
+User --> UserRole : has role >
+Device --> DeviceStatus : has status >
+MaintenanceTicket --> TicketStatus : has status >
+AbstractTicketTransitionStrategy ..|> TicketTransitionStrategy
+AdminTicketTransitionStrategy --|> AbstractTicketTransitionStrategy
+TechnicianTicketTransitionStrategy --|> AbstractTicketTransitionStrategy
+TicketTransitionStrategyFactory ..> TicketTransitionStrategy : creates by role
+TicketTransitionStrategyFactory ..> AdminTicketTransitionStrategy : creates
+TicketTransitionStrategyFactory ..> TechnicianTicketTransitionStrategy : creates
+TicketStatusPolicy ..> TicketTransitionStrategyFactory : delegates to
+Ticket ..> TicketTransitionStrategyFactory : selects role strategy
+Ticket --> TicketEventDispatcher : publishes lifecycle events
+TicketEventDispatcher o--> TicketEventObserver : notifies
+TicketAuditLogObserver ..|> TicketEventObserver
+TicketEventDispatcher ..> TicketAuditLogObserver : default observer
+
+' Domain Associations & Multiplicities
+Student "1" --> "0..*" MaintenanceTicket : submits >
+Technician "0..1" <-- "0..*" MaintenanceTicket : assigned to <
+MaintenanceTicket "0..*" --> "1" Device : targets >
+Device "0..*" --> "1" DeviceCategory : categorized as >
+User "1" --> "0..*" AuthSession : establishes >
+
+' Administrative & Read-Model Dependencies
+Administrator ..> User : administers >
+Administrator ..> Device : manages >
+Administrator ..> MaintenanceTicket : closes / assigns >
+DashboardMetrics ..> Device : aggregates >
+DashboardMetrics ..> MaintenanceTicket : aggregates >
+DashboardMetrics ..> User : aggregates >
+
+@enduml

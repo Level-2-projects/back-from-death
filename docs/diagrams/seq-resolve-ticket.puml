@@ -1,0 +1,83 @@
+@startuml
+autonumber
+skinparam responseMessageBelowArrow true
+
+title Sequence Diagram — UC-04: Diagnose / Resolve Maintenance Ticket & Update Device Status
+
+actor "Technician / Admin" as Actor
+participant "ticketsView.js\n(Frontend View)" as View
+participant "apiClient.js\n(HTTP Client)" as ApiClient
+participant "tickets.php\n(API Endpoint)" as Endpoint
+participant "Ticket\n(Domain Class)" as TicketModel
+database "MySQL\n(lab_equipment_management)" as DB
+
+Actor -> View : Select new ticket status, technician,\nnotes/description & mark_device_available
+View -> ApiClient : tickets.updateStatus(ticketId, payload)
+ApiClient -> Endpoint : PUT ../backend/api/tickets.php?id={ticketId} (JSON)
+Endpoint -> Endpoint : Validator::positiveInt(id)\nResponse::readJsonBody()
+Endpoint -> TicketModel : updateFromPayload(ticketId, body)
+
+TicketModel -> DB : findById(ticketId)
+DB --> TicketModel : existing ticket or null
+
+alt [Ticket not found]
+    TicketModel --> Endpoint : throw RuntimeException(..., 404)
+    Endpoint --> ApiClient : HTTP 404 { success: false, message }
+    ApiClient --> View : throw Error(message)
+    View --> Actor : Show error toast
+else [Ticket exists]
+    TicketModel -> TicketModel : Validate status in\n['Pending', 'In Progress', 'Resolved', 'Closed']\n& validate issue_description
+    note over TicketModel
+      When called via Ticket::updateStatus(id, status, actorId, actorRole),
+      also enforces actorRole in ('admin', 'technician'),
+      technician ownership, and blocks technician from setting 'Closed'.
+    end note
+
+    alt [Invalid status / empty description / unauthorized role transition]
+        TicketModel --> Endpoint : throw InvalidArgumentException
+        Endpoint --> ApiClient : HTTP 422 { success: false, message }
+        ApiClient --> View : throw Error(message)
+        View --> Actor : Show error toast
+    else [Valid transition & authorized payload]
+        TicketModel -> DB : beginTransaction()
+
+        opt [assigned_technician_id is provided]
+            TicketModel -> DB : SELECT id FROM users\nWHERE id = :tech_id AND is_active = 1\nAND role IN ('technician', 'admin')
+            DB --> TicketModel : technician row or empty
+        end
+
+        alt [Technician invalid or inactive]
+            TicketModel -> DB : rollBack()
+            TicketModel --> Endpoint : throw InvalidArgumentException
+            Endpoint --> ApiClient : HTTP 422 { success: false, message }
+            ApiClient --> View : throw Error(message)
+            View --> Actor : Show error toast
+        else [Authorized & valid technician]
+            TicketModel -> DB : UPDATE tickets\nSET status = :status, assigned_technician_id = :tech_id,\nissue_description = :desc,\nresolved_at = CASE WHEN status IN ('Resolved','Closed')\nTHEN COALESCE(resolved_at, CURRENT_TIMESTAMP) ELSE NULL END\nWHERE id = :id
+            DB --> TicketModel : updated
+
+            alt [status == 'In Progress']
+                TicketModel -> DB : UPDATE devices SET status = 'maintenance'\nWHERE id = :device_id AND deleted_at IS NULL\nAND status = 'available'
+                DB --> TicketModel : device marked maintenance
+            else [mark_device_available == true AND status in ('Resolved', 'Closed')]
+                TicketModel -> DB : SELECT 1 FROM tickets\nWHERE device_id = :device_id\nAND status IN ('Pending', 'In Progress') LIMIT 1
+                DB --> TicketModel : remaining active ticket or empty
+
+                opt [No remaining open tickets for device]
+                    TicketModel -> DB : UPDATE devices SET status = 'available'\nWHERE id = :device_id AND deleted_at IS NULL\nAND status <> 'retired'
+                    DB --> TicketModel : device restored to available
+                end
+            end
+
+            TicketModel -> DB : commit()
+            TicketModel -> DB : findById(ticketId)
+            DB --> TicketModel : updated ticket record
+            TicketModel --> Endpoint : updated ticket array
+            Endpoint --> ApiClient : HTTP 200 { success: true, data: ticket }
+            ApiClient --> View : normalized ticket
+            View --> Actor : Close modal, refresh list & show success toast
+        end
+    end
+end
+
+@enduml

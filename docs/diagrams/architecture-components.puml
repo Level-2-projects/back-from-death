@@ -1,0 +1,99 @@
+@startuml
+top to bottom direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+title Architecture & Component Diagram — Layered Modular Monolith (Downward Dependencies)
+
+actor "Lab User Browser\n(http://localhost/My.project/)" as Browser
+
+package "Presentation Layer (frontend/)" as Presentation {
+    [index.html & styles.css\n(RTL Arabic App Shell)] as Shell
+    [app.js & ui.js\n(Router, Modals, Toasts, XSS Escaping)] as Router
+    package "Views (frontend/assets/js/views/)" {
+        [dashboardView.js] as DashView
+        [devicesView.js] as DevView
+        [ticketsView.js] as TktView
+        [usersView.js] as UsrView
+    }
+    [apiClient.js & config.js\n(HTTP Fetch Client + LocalFallbackStore)] as ApiClient
+}
+
+package "Application & Domain Layer (backend/)" as Backend {
+    package "API Endpoints (backend/api/)" {
+        [dashboard.php] as EpDash
+        [devices.php] as EpDev
+        [tickets.php] as EpTkt
+        [users.php] as EpUsr
+        [auth.php] as EpAuth
+    }
+    [bootstrap.php\n(Wiring, CORS/JSON Headers, DB Factory)] as Bootstrap
+    package "Helpers (backend/helpers/)" {
+        [Response.php\n(Unified JSON Output)] as Resp
+        [Validator.php\n(Sanitization & Validation)] as Val
+    }
+    package "Domain / Data-Mapper Classes (backend/classes/)" {
+        [User.php] as ClsUser
+        [Device.php] as ClsDev
+        [Ticket.php] as ClsTkt
+    }
+}
+
+package "Data Access & Persistence Layer (database/)" as DataLayer {
+    [db.php\n(Database::connect(): PDO)] as DbClass
+    database "MySQL: lab_equipment_management\n(users, devices, tickets)\n[database.sql]" as MySQL
+}
+
+' Root redirect entry
+[index.php (Root Entry Redirect)] as RootIndex
+Browser --> RootIndex : HTTP GET /My.project/
+RootIndex ..> Shell : redirects to frontend/index.html
+
+' Strictly downward presentation dependencies
+Shell --> Router
+Router --> DashView
+Router --> DevView
+Router --> TktView
+Router --> UsrView
+
+DashView --> ApiClient
+DevView --> ApiClient
+TktView --> ApiClient
+UsrView --> ApiClient
+
+' Presentation -> Backend API (HTTP JSON over ../backend/api/*.php)
+ApiClient --> EpDash : GET ../backend/api/dashboard.php
+ApiClient --> EpDev : GET/POST/PUT/DELETE ../backend/api/devices.php
+ApiClient --> EpTkt : GET/POST/PUT ../backend/api/tickets.php
+ApiClient --> EpUsr : GET/POST/PUT/DELETE ../backend/api/users.php
+ApiClient --> EpAuth : GET/POST ../backend/api/auth.php
+
+' API Endpoints -> Bootstrap & Domain Classes (strictly downward)
+EpDash --> Bootstrap
+EpDev --> Bootstrap
+EpTkt --> Bootstrap
+EpUsr --> Bootstrap
+EpAuth --> Bootstrap
+
+Bootstrap --> Resp
+Bootstrap --> Val
+Bootstrap --> ClsUser
+Bootstrap --> ClsDev
+Bootstrap --> ClsTkt
+
+EpDash --> ClsUser
+EpDash --> ClsDev
+EpDash --> ClsTkt
+EpDev --> ClsDev
+EpTkt --> ClsTkt
+EpUsr --> ClsUser
+EpAuth --> ClsUser
+
+' Domain Classes -> Data Access -> Database (strictly downward)
+Bootstrap --> DbClass : Database::connect()
+ClsUser --> DbClass : PDO Prepared Statements
+ClsDev --> DbClass : PDO Prepared Statements
+ClsTkt --> DbClass : PDO Prepared Statements & Transactions
+DbClass --> MySQL : PDO MySQL Driver (utf8mb4)
+
+@enduml

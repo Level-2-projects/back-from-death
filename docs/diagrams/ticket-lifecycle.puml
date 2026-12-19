@@ -1,0 +1,46 @@
+@startuml
+title State Machine Diagram — MaintenanceTicket Lifecycle (tickets.status)
+
+[*] --> Pending : create() / createFromPayload()\n[active requester & non-deleted, non-retired device]
+
+state Pending {
+    Pending : entry / status = 'Pending', resolved_at = NULL
+    Pending : Optional device status set to 'maintenance' or 'out_of_service'
+}
+
+state "In Progress" as InProgress {
+    InProgress : entry / status = 'In Progress', resolved_at = NULL
+    InProgress : Side-effect / Device 'available' -> 'maintenance'
+}
+
+state Resolved {
+    Resolved : entry / status = 'Resolved', resolved_at = COALESCE(resolved_at, NOW())
+    Resolved : Optional / Restore device to 'available' if no other open tickets exist
+}
+
+state Closed {
+    Closed : entry / status = 'Closed', resolved_at = COALESCE(resolved_at, NOW())
+    Closed : Optional / Restore device to 'available' if no other open tickets exist
+}
+
+Pending --> InProgress : Technician or Admin begins work\n[status = 'In Progress']
+Pending --> Resolved : Direct repair completed\n[status = 'Resolved']
+Pending --> Closed : Admin closes ticket\n[actorRole == 'admin' in strict mode]
+
+InProgress --> Resolved : Diagnosis & repair completed\n[status = 'Resolved']
+InProgress --> Closed : Admin closes ticket\n[actorRole == 'admin' in strict mode]
+
+Resolved --> Closed : Admin verifies & archives\n[actorRole == 'admin' in strict mode]
+Resolved --> Pending : Issue recurs / reopened\n[resolved_at cleared to NULL]
+
+Closed --> Pending : Reopened via updateFromPayload()\n[resolved_at cleared to NULL]
+
+Closed --> [*]
+
+note bottom of Closed
+  In Ticket::updateStatus(), only an active 'admin'
+  may transition a ticket to 'Closed'; technicians
+  are restricted to tickets assigned to them.
+end note
+
+@enduml

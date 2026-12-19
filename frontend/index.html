@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة معدات المختبر والصيانة</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/styles.css?v=20261219-rbac">
+</head>
+<body>
+    <div id="auth-screen" class="auth-screen" aria-live="polite">
+        <div class="auth-checking" role="status">جارٍ التحقق من الجلسة...</div>
+    </div>
+
+    <div id="app-shell" class="app-shell hidden">
+        <!-- غطاء القائمة الجانبية على الشاشات الصغيرة -->
+        <div id="sidebar-overlay" class="sidebar-overlay" aria-hidden="true"></div>
+
+        <!-- القائمة الجانبية (Sidebar) -->
+        <aside id="app-sidebar" class="sidebar" aria-label="القائمة الرئيسية">
+            <div class="sidebar-brand">
+                <div class="brand-logo" aria-hidden="true">L</div>
+                <div>
+                    <div class="brand-title">مختبر الصيانة</div>
+                    <div class="brand-sub">إدارة المعدات والتذاكر</div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <button type="button" class="nav-item active" data-route="dashboard">
+                    <span id="nav-icon-dashboard" class="nav-icon"></span>
+                    <span>لوحة التحكم</span>
+                </button>
+                <button type="button" class="nav-item" data-route="devices">
+                    <span id="nav-icon-devices" class="nav-icon"></span>
+                    <span>الأجهزة والمعدات</span>
+                </button>
+                <button type="button" class="nav-item" data-route="tickets">
+                    <span id="nav-icon-tickets" class="nav-icon"></span>
+                    <span>تذاكر الصيانة</span>
+                </button>
+                <button type="button" class="nav-item" data-route="users">
+                    <span id="nav-icon-users" class="nav-icon"></span>
+                    <span>المستخدمون</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <section id="current-user-card" class="current-user-card" aria-label="المستخدم الحالي">
+                    <div class="current-user-avatar" aria-hidden="true">U</div>
+                    <div class="current-user-meta">
+                        <span id="current-user-name" class="current-user-name"></span>
+                        <span id="current-user-role" class="current-user-role"></span>
+                    </div>
+                    <button type="button" id="logout-btn" class="btn btn-sm btn-secondary logout-btn">تسجيل الخروج</button>
+                </section>
+                <div class="db-status-card">
+                    <div class="db-status-title">حالة مصدر البيانات</div>
+                    <span id="data-mode-pill" class="mode-pill mode-live">متصل بقاعدة البيانات (Live API)</span>
+                    <button type="button" id="reset-mock-btn" class="btn btn-sm btn-secondary w-full mt-2 hidden">
+                        مسح البيانات المحلية
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- المحتوى الرئيسي -->
+        <div class="main-wrapper">
+            <div id="authorization-alert" class="authorization-alert hidden" role="alert" aria-live="assertive"></div>
+            <header class="topbar">
+                <div class="topbar-right">
+                    <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="فتح القائمة">
+                        <span id="mobile-menu-icon"></span>
+                    </button>
+                    <div class="topbar-breadcrumb">
+                        <span class="crumb-root">نظام المختبر</span>
+                        <span class="crumb-sep">/</span>
+                        <span id="header-page-label" class="crumb-current">لوحة التحكم</span>
+                    </div>
+                </div>
+
+                <div class="topbar-left">
+                    <button type="button" id="refresh-view-btn" class="btn btn-sm btn-secondary" title="تحديث البيانات الحالية">
+                        <span id="refresh-icon" class="btn-svg"></span>
+                        <span class="hide-sm">تحديث</span>
+                    </button>
+                </div>
+            </header>
+
+            <main id="app-view" class="main-content" tabindex="-1">
+                <!-- يتم حقن محتوى الواجهات ديناميكياً هنا -->
+            </main>
+        </div>
+    </div>
+
+    <!-- حاوية النوافذ المنبثقة والإشعارات -->
+    <div id="modal-root" class="modal-root"></div>
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="assets/js/app.js?v=20261219-rbac"></script>
+</body>
+</html>

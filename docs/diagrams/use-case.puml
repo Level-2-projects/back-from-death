@@ -1,0 +1,74 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+title Lab Equipment & Maintenance Management System — Use Case Diagram
+
+actor "Lab Member" as Member
+actor "Student" as Student
+actor "Technician" as Technician
+actor "Administrator" as Admin
+actor "MySQL Database\n(lab_equipment_management)" as DB <<system>>
+
+' Role hierarchy: Students, Technicians, and Administrators share core read/auth goals
+Student -up-|> Member
+Technician -up-|> Member
+Admin -up-|> Member
+
+rectangle "Lab Equipment & Maintenance Management System" {
+    usecase "UC-01: Submit Maintenance Ticket" as UC1
+    usecase "UC-02: View & Filter Lab Devices" as UC2
+    usecase "UC-03: View & Filter Maintenance Tickets" as UC3
+    usecase "UC-04: Update Ticket Status & Assign Technician" as UC4
+    usecase "UC-05: View Lab Dashboard Summary" as UC5
+    usecase "UC-06: Manage Lab Devices\n(Create, Update, Soft-Delete)" as UC6
+    usecase "UC-07: Manage Users & Roles" as UC7
+    usecase "UC-08: Authenticate Session" as UC8
+
+    usecase "Flag Device Status on Ticket Creation" as UC1_Ext
+    usecase "Restore Device Availability on Resolution" as UC4_Ext
+    usecase "Validate Active User & Eligible Device" as UC1_Inc
+}
+
+' Member (all roles) goals
+Member --> UC2
+Member --> UC3
+Member --> UC5
+Member --> UC8
+
+' Primary role-specific goals
+Student --> UC1
+Technician --> UC4
+Admin --> UC4
+Admin --> UC6
+Admin --> UC7
+
+' Meaningful include / extend relationships
+UC1 ..> UC1_Inc : <<include>>
+UC1_Ext ..> UC1 : <<extend>>
+UC4_Ext ..> UC4 : <<extend>>
+
+' Supporting persistence actor
+UC1 --> DB
+UC2 --> DB
+UC3 --> DB
+UC4 --> DB
+UC5 --> DB
+UC6 --> DB
+UC7 --> DB
+UC8 --> DB
+
+note right of UC1_Ext
+  Optional transition of device status
+  to 'maintenance' or 'out_of_service'
+  when submitting a ticket.
+end note
+
+note right of UC4_Ext
+  Automatically sets device back to
+  'available' if status becomes 'Resolved'
+  or 'Closed' and no open tickets remain.
+end note
+
+@enduml
